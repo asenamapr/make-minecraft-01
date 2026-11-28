@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyflip Isles — a gravity-flipping sky sandbox</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1424'/%3E%3Cpath d='M16 5l9 11-9 11-9-11z' fill='%2379f7ff'/%3E%3Cpath d='M16 10l4.5 6-4.5 6-4.5-6z' fill='%230b1424'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #eaf4ff;
+    --muted: #9db4d2;
+    --cyan: #79f7ff;
+    --violet: #b79bff;
+    --gold: #ffd68a;
+    --deep: #0b1424;
+    --panel: rgba(9, 20, 38, 0.78);
+    --edge: rgba(121, 247, 255, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--ink);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+  #hud.on { opacity: 1; }
+  .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px;
+    backdrop-filter: blur(6px); box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+
+  #topleft { position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; }
+  #hearts { display: flex; gap: 7px; padding: 8px 12px; align-items: center; }
+  .heart { width: 23px; height: 21px; filter: drop-shadow(0 0 7px rgba(255,90,120,.6)); transition: opacity .2s, filter .2s; }
+  .heart svg { width: 100%; height: 100%; display: block; }
+  .heart path:first-child { fill: #f2406b; stroke: #ffc3cc; stroke-width: 1.2; }
+  .heart path.shine { fill: none; stroke: rgba(255,255,255,.75); stroke-width: 1.6; stroke-linecap: round; }
+  .heart.empty { filter: none; opacity: .26; }
+  .heart.empty path:first-child { fill: #6a7f9e; stroke: #9db4d2; }
+  .heart.empty path.shine { display: none; }
+  #crystalbar { display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 3px 10px; padding: 8px 13px; }
+  .gem { width: 16px; height: 16px; transform: rotate(45deg);
+    background: linear-gradient(135deg, #e6ffff, #38d8ff 45%, #2b6bff);
+    box-shadow: 0 0 12px rgba(72,220,255,.9), inset 0 0 4px #fff; border-radius: 3px; }
+  #gempips { grid-column: 1 / -1; display: flex; gap: 4px; margin-top: 3px; }
+  .pip { width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1px;
+    background: rgba(120,220,255,.13); border: 1px solid rgba(120,220,255,.24); transition: background .2s, box-shadow .2s; }
+  .pip.on { background: linear-gradient(135deg, #e6ffff, #38d8ff 55%, #2b6bff); border-color: rgba(210,250,255,.8);
+    box-shadow: 0 0 7px rgba(72,220,255,.9); }
+  #crystalcount { font: 700 20px/1 "Consolas", "SF Mono", monospace; letter-spacing: .5px; }
+  #crystalcount small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  #crystal-label { font-size: 10px; letter-spacing: 2.6px; color: var(--cyan); text-transform: uppercase; }
+
+  #topright { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  #altitude { padding: 8px 13px; min-width: 132px; text-align: right; }
+  .stat-label { font-size: 9px; letter-spacing: 2.4px; color: var(--muted); text-transform: uppercase; }
+  #altvalue { font: 700 19px/1.2 "Consolas", monospace; color: var(--gold); }
+  #gravbadge { padding: 6px 13px; font-size: 11px; letter-spacing: 1.6px; color: var(--muted); }
+  #gravbadge.up { color: var(--violet); border-color: rgba(183,155,255,.6); text-shadow: 0 0 10px rgba(183,155,255,.7); }
+  #gravbadge b { font-size: 13px; font-family: "Consolas", "SF Mono", monospace; }
+
+  #objective { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 9px 18px;
+    font-size: 13px; letter-spacing: .4px; color: #dcecff; white-space: nowrap; }
+  #objective b { color: var(--cyan); }
+  #objective.done { border-color: rgba(255,214,138,.8); color: var(--gold); box-shadow: 0 0 26px rgba(255,200,100,.28); }
+
+  #crosshair { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%,-50%); opacity: .9; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 6px rgba(120,240,255,.9); }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #crosshair .dot { position: absolute; inset: 8px; border-radius: 50%; background: var(--cyan); }
+  #crosshair.hit { animation: crosshair-kick .16s ease-out; }
+  #crosshair.hit::before, #crosshair.hit::after { background: #ffe2a3; }
+  #crosshair.hit .dot { background: #ffe2a3; }
+  @keyframes crosshair-kick {
+    0% { transform: translate(-50%, -50%) scale(1); }
+    35% { transform: translate(-50%, -50%) scale(1.45) rotate(45deg); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+  }
+  #danger { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s ease;
+    background: radial-gradient(ellipse at center, rgba(255,40,70,0) 52%, rgba(255,40,70,.3) 100%); }
+  #danger.on { opacity: 1; animation: danger-pulse 1.6s ease-in-out infinite; }
+  @keyframes danger-pulse { 50% { opacity: .55; } }
+
+  #hotbar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; padding: 8px; }
+  .slot { width: 74px; height: 68px; border: 2px solid rgba(160,190,230,.22); border-radius: 9px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    background: rgba(20,36,60,.55); position: relative; transition: transform .12s ease, border-color .12s ease; }
+  .slot .swatch { width: 26px; height: 26px; border-radius: 4px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.22), inset 0 3px 0 rgba(255,255,255,.22); }
+  .slot .name { font-size: 9px; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
+  .slot .count { position: absolute; top: 3px; right: 6px; font: 700 12px/1 "Consolas", monospace; color: var(--ink); }
+  .slot .key { position: absolute; top: 3px; left: 6px; font: 700 10px/1 "Consolas", monospace; color: rgba(200,220,245,.5); }
+  .slot.sel { border-color: var(--cyan); transform: translateY(-6px) scale(1.04); box-shadow: 0 0 22px rgba(90,230,255,.35); background: rgba(28,58,88,.8); }
+  .slot.sel .name { color: var(--cyan); }
+  .slot.empty .swatch { opacity: .25; }
+
+  #hints { position: absolute; bottom: 21px; left: 20px; font-size: 11px; line-height: 1.8; color: var(--muted); letter-spacing: .3px; }
+  #hints b { color: var(--cyan); font-weight: 600; }
+  #depth { position: absolute; bottom: 21px; right: 20px; text-align: right; font-size: 11px; color: var(--muted); }
+  #depth b { color: var(--gold); font: 700 15px "Consolas", monospace; }
+
+  #toast { position: absolute; top: 64%; left: 50%; transform: translate(-50%, 0); text-align: center;
+    font-size: 17px; letter-spacing: 1px; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.8); opacity: 0; transition: opacity .2s ease; }
+  #toast.on { opacity: 1; }
+  #toast small { display: block; margin-top: 4px; font-size: 11px; letter-spacing: 2px; color: var(--cyan); }
+
+  /* ---------- Screens ---------- */
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 40%, rgba(10,24,44,.18), rgba(5,10,20,.74) 82%); text-align: center; }
+  .screen.on { display: flex; }
+  .screen .card { max-width: 780px; padding: 30px 44px 34px; }
+  #title { justify-content: flex-end; padding-bottom: 4.5vh;
+    background: linear-gradient(180deg, rgba(5,10,20,.34) 0%, rgba(5,10,20,0) 26%, rgba(5,10,20,0) 52%, rgba(5,10,20,.72) 100%); }
+  #title .card { border: none; box-shadow: none; padding: 16px 34px 10px; border-radius: 28px;
+    background: radial-gradient(115% 120% at 50% 42%, rgba(5,13,27,.84) 0%, rgba(5,13,27,.62) 54%, rgba(5,13,27,0) 78%);
+    text-shadow: 0 2px 18px rgba(3,8,16,.9), 0 0 42px rgba(3,8,16,.7); }
+  #title .subtitle, #title .controls, #title .seedline { text-shadow: 0 1px 10px rgba(3,8,16,.95); }
+  h1 { filter: drop-shadow(0 6px 28px rgba(60,140,240,.55)) drop-shadow(0 2px 4px rgba(2,8,18,.7)); }
+  .kicker { font-size: 11px; letter-spacing: 6px; color: var(--cyan); text-transform: uppercase; margin-bottom: 8px; }
+  h1 { margin: 0; font-size: clamp(42px, 7vw, 78px); line-height: .96; letter-spacing: 4px; font-weight: 800;
+    color: #f4fdff; -webkit-text-fill-color: #f4fdff;
+    text-shadow: 0 0 30px rgba(80,200,255,.8), 0 0 8px rgba(255,255,255,.55), 0 5px 0 rgba(24,64,110,.4);
+    filter: none; }
+
+  .subtitle { margin: 12px 0 20px; font-size: 15px; color: #c4d9f2; letter-spacing: .6px; }
+  .subtitle em { color: var(--violet); font-style: normal; }
+  .controls { display: grid; grid-template-columns: repeat(3, minmax(165px, 1fr)); gap: 9px 20px; margin: 0 auto 24px;
+    font-size: 12.5px; color: var(--muted); text-align: left; max-width: 700px; }
+  .controls span { display: flex; gap: 8px; align-items: baseline; }
+  kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 5px; background: rgba(140,190,240,.14);
+    border: 1px solid rgba(160,210,255,.3); color: var(--ink); font: 600 11px "Consolas", monospace; text-align: center; }
+  .btn { pointer-events: auto; cursor: pointer; border: 1px solid var(--edge); border-radius: 999px;
+    padding: 14px 42px; font: 700 15px/1 "Trebuchet MS", sans-serif; letter-spacing: 2.4px; text-transform: uppercase;
+    color: #04121f; background: linear-gradient(135deg, #b9fbff, #67d8ff 55%, #7ea2ff);
+    box-shadow: 0 0 32px rgba(90,220,255,.45), inset 0 -3px 0 rgba(20,60,100,.25); transition: transform .12s ease, box-shadow .12s ease; }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 0 46px rgba(90,230,255,.7); }
+  .btn.ghost { background: transparent; color: var(--ink); box-shadow: none; border-color: rgba(170,210,255,.4); }
+  .seedline { margin-top: 16px; font: 11px "Consolas", monospace; color: rgba(180,205,235,.55); letter-spacing: 1px; }
+  #win .card, #fail .card { background: var(--panel); border: 1px solid var(--edge); border-radius: 18px; }
+  #win h1 { font-size: clamp(36px, 6vw, 62px);
+    background: linear-gradient(180deg,#fff,#ffe6a8 55%,#ffb45c);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
+    filter: drop-shadow(0 4px 22px rgba(255,190,90,.45)); }
+  #fail h1 { font-size: clamp(34px, 5.6vw, 58px);
+    background: linear-gradient(180deg,#fff,#ffb0b8 55%,#ff5a7a);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
+    filter: drop-shadow(0 4px 22px rgba(255,90,120,.4)); }
+  .result-line { margin: 14px 0 24px; font-size: 15px; color: #cfe2f7; }
+  .result-line b { color: var(--gold); }
+  #pause .card { background: var(--panel); border: 1px solid var(--edge); border-radius: 16px; padding: 26px 40px; }
+  #pause h2 { margin: 0 0 6px; letter-spacing: 4px; font-size: 24px; }
+  #pause p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  #pause .btn + .btn { margin-left: 10px; }
+  #pause .btn.ghost { padding: 12px 22px; font-size: 12px; letter-spacing: 1.4px; }
+  #fatal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 40%, #16274166, #050a14); text-align: center; z-index: 9; }
+  #fatal.on { display: flex; }
+  #fatal .card { max-width: 520px; padding: 28px 34px; }
+  #fatal h2 { margin: 0 0 10px; letter-spacing: 3px; }
+  #fatal p { margin: 0 0 6px; color: #dcecff; }
+  #fatal small { color: var(--muted); font-size: 12px; }
+  .flipmark { display: inline-block; transform: rotate(180deg); color: var(--violet); }
+
+  @media (max-width: 900px) {
+    #hints { display: none; }
+    .slot { width: 58px; height: 60px; }
+    #objective { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Skyflip Isles: a 3D voxel sky sandbox where F flips gravity"></canvas>
+<noscript>
+  <div class="card panel" style="position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:20;">
+    <h2>SKYFLIP ISLES</h2>
+    <p>The isles need JavaScript. Enable it and reload to climb.</p>
+  </div>
+</noscript>
+
+<div id="hud">
+  <div id="topleft">
+    <div id="hearts" class="panel" aria-label="hearts"></div>
+    <div id="crystalbar" class="panel">
+      <span class="gem"></span>
+      <span id="crystalcount">0<small>/12</small></span>
+      <span id="crystal-label">sky crystals</span>
+      <div id="gempips"></div>
+    </div>
+  </div>
+  <div id="objective" class="panel">Gather <b>12 sky crystals</b> · gems rest on isles and hang beneath them</div>
+  <div id="danger"></div>
+  <div id="topright">
+    <div id="altitude" class="panel">
+      <div class="stat-label">altitude</div>
+      <div id="altvalue">+0</div>
+    </div>
+    <div id="gravbadge" class="panel"><b>↓</b> GRAVITY DOWN · <kbd>F</kbd></div>
+  </div>
+  <div id="crosshair"><span class="dot"></span></div>
+  <div id="hotbar" class="panel"></div>
+  <div id="hints">
+    <b>WASD</b> walk &nbsp; <b>Space</b> hop &nbsp; <b>Shift</b> sprint<br>
+    <b>F</b> flip gravity &nbsp; <b>LMB</b> mine &nbsp; <b>RMB</b> place &nbsp; <b>1–6</b> blocks &nbsp; <b>Esc</b> pause
+  </div>
+  <div id="depth"><span class="stat-label">depth</span><br><b id="depthvalue">0</b> m</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<div id="title" class="screen on">
+  <div class="card">
+    <div class="kicker">a voxel sandbox with a twist</div>
+    <h1>SKYFLIP<br>ISLES</h1>
+    <div class="subtitle">Seven islands hang in an empty sky. <em>Press F and fall up.</em><br>
+      Mine, bridge and flip your way to twelve sky crystals, then open the Sky Gate.</div>
+    <div class="controls">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
+      <span><kbd>Mouse</kbd> look</span>
+      <span><kbd>LMB</kbd> mine a block</span>
+      <span><kbd>RMB</kbd> place a block</span>
+      <span><kbd>1</kbd>–<kbd>6</kbd> pick a block</span>
+      <span><kbd>Space</kbd> hop (either way up)</span>
+      <span><kbd>F</kbd> flip gravity</span>
+      <span><kbd>Shift</kbd> sprint</span>
+      <span><kbd>Esc</kbd> pause</span>
+    </div>
+    <button id="start" class="btn">Start the climb</button>
+    <div class="seedline">seed <span id="seedline">—</span> · 3 hearts · the void takes one</div>
+  </div>
+</div>
+
+<div id="pause" class="screen">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <p>The isles wait. Click Resume to lock the mouse again · <kbd>M</kbd> mutes the wind.</p>
+    <button id="resume" class="btn">Resume</button>
+    <button id="mute" class="btn ghost" aria-pressed="false">Sound on</button>
+  </div>
+</div>
+
+<div id="win" class="screen">
+  <div class="card">
+    <div class="kicker">the gate opens</div>
+    <h1>SKYWARD!</h1>
+    <div class="result-line">All <b>12 sky crystals</b> gathered · the Sky Gate carried you beyond the isles.</div>
+    <div class="result-line">climb time <b id="win-time">0:00</b> · flips <b id="win-flips">0</b></div>
+    <button id="again-win" class="btn">Flip again</button>
+  </div>
+</div>
+
+<div id="fatal">
+  <div class="card panel">
+    <h2>NO SKY TODAY</h2>
+    <p>This browser could not start the sky.</p>
+    <small>Skyflip Isles needs WebGL 2. Try a current desktop Chrome.</small>
+  </div>
+</div>
+
+<div id="fail" class="screen">
+  <div class="card">
+    <div class="kicker">out of hearts</div>
+    <h1>LOST TO THE VOID</h1>
+    <div class="result-line" id="fail-reason">The sky let you go.</div>
+    <div class="result-line">crystals kept <b id="fail-crystals">0</b> of 12</div>
+    <button id="again-fail" class="btn">Try the isles again</button>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
