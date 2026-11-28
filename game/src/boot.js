@@ -1,8 +1,8 @@
-// Builds the game once and hands its parts to main.js. Keeping the wiring here means the screenshot
-// harness and the play loop get exactly the same world, HUD, synth and input.
+// Build one game and hand its parts to main.js. Keeping the wiring here means the play loop and the
+// screenshot scenes get exactly the same world, HUD, synth and input.
 //
-// Losing the graphics context is reported as `skyflip:fatal` rather than thrown: the title card then
-// tells the player what happened instead of leaving a frozen frame and a dead mouse.
+// Losing the graphics context is reported as a `skyflip:fatal` event rather than thrown, so the page
+// can explain what happened instead of leaving a frozen frame and a dead mouse.
 
 import { Audio } from './audio.js';
 import { Game } from './game.js';
@@ -29,19 +29,29 @@ export function createGameParts(canvas, seed) {
   );
   const game = new Game({ seed, world, renderer, hud, audio, input });
 
-  // Esc pauses; losing focus pauses too, so a stray click cannot walk the player off an isle.
-  input.onPause = () => game.pause();
-  input.onBlur = () => game.pause();
+  // Escape pauses, and so does losing the window: a stray click must not walk off an isle.
+  const pause = () => {
+    input.clearHeld();
+    game.pause();
+  };
+  input.onPause = pause;
+  input.onBlur = pause;
   input.onLockChange = (locked) => {
-    if (!locked && game.mode === 'playing') game.pause();
+    if (!locked && game.mode === 'playing') pause();
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) game.pause();
+    if (document.hidden) pause();
+  });
+
+  // A browser can refuse pointer lock (a second quick lock, a permission prompt); say so instead of
+  // leaving the walker unable to look around with no explanation.
+  document.addEventListener('pointerlockerror', () => {
+    hud.toast('The mouse stayed free', 'click the sky to take the view again');
   });
 
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
-    game.pause();
+    pause();
     globalThis.dispatchEvent(new CustomEvent('skyflip:fatal', {
       detail: {
         message: 'The sky lost its light.',

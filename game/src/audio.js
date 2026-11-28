@@ -1,6 +1,10 @@
-// Every sound is synthesised in WebAudio when it plays: no audio files, no network. Blocks have a
-// short noisy crunch, gems a rising bell, the flip a swept whoosh, and the ending screens their own
-// little tunes.
+// Every sound is synthesised in WebAudio at play time: no audio files, no network. Blocks crunch,
+// gems ring, the flip whooshes, landings thud, and the ending screens have their own short tunes.
+//
+// The graph is built once and reused: sources are one-shot, but they all feed one master gain and a
+// limiter, so a burst of breaks cannot clip and mute is a single ramp.
+
+const VOLUME = 0.32;
 
 export class Audio {
   constructor() {
@@ -21,8 +25,7 @@ export class Audio {
     if (!Ctx) return null;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.32;
-    // A gentle limiter keeps a burst of block breaks from clipping.
+    this.master.gain.value = this.muted ? 0 : VOLUME;
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -14;
     limiter.knee.value = 12;
@@ -39,9 +42,10 @@ export class Audio {
     this.muted = Boolean(muted);
     if (!this.master || !this.ctx) return;
     const gain = this.master.gain;
-    gain.cancelScheduledValues(this.ctx.currentTime);
-    gain.setValueAtTime(gain.value, this.ctx.currentTime);
-    gain.linearRampToValueAtTime(this.muted ? 0 : 0.32, this.ctx.currentTime + 0.12);
+    const now = this.ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(this.muted ? 0 : VOLUME, now + 0.12);
   }
 
   toggleMute() {
@@ -49,7 +53,7 @@ export class Audio {
     return this.muted;
   }
 
-  /** A quiet looping wind under the game, higher and thinner once gravity turns over. */
+  /** A quiet looping wind bed, thinner and higher once gravity turns over. */
   startWind() {
     if (this.wind || !this.ctx) return;
     const ctx = this.ctx;
@@ -58,7 +62,7 @@ export class Audio {
     const data = buffer.getChannelData(0);
     let last = 0;
     for (let i = 0; i < frames; i += 1) {
-      // Brown-ish noise is softer than white noise for a wind bed.
+      // Brown-ish noise sounds more like wind than white noise.
       last = (last + (Math.random() * 2 - 1) * 0.06) * 0.995;
       data[i] = last;
     }
@@ -80,15 +84,14 @@ export class Audio {
     if (flipped === this.flipped) return;
     this.flipped = flipped;
     if (!this.windFilter || !this.ctx) return;
-    // Slide the wind's filter over a moment so the world turning over is audible.
-    this.windFilter.frequency.cancelScheduledValues(this.ctx.currentTime);
-    this.windFilter.frequency.linearRampToValueAtTime(
-      flipped ? 980 : 420,
-      this.ctx.currentTime + 0.7,
-    );
+    const now = this.ctx.currentTime;
+    this.windFilter.frequency.cancelScheduledValues(now);
+    this.windFilter.frequency.linearRampToValueAtTime(flipped ? 980 : 420, now + 0.7);
   }
 
+  /** A short filtered noise burst with a natural decay: crunches, thuds and wind. */
   noise(duration, gain, filterHz, type = 'lowpass') {
+    if (this.muted) return;
     const ctx = this.ensure();
     if (!ctx) return;
     const frames = Math.floor(ctx.sampleRate * duration);
@@ -107,9 +110,11 @@ export class Audio {
     source.start();
   }
 
+  /** One oscillator note, optionally gliding to another pitch. */
   tone(freq, duration, gain = 0.2, type = 'sine', when = 0, glide = null) {
+    if (this.muted) return;
     const ctx = this.ensure();
-    if (!ctx || this.muted) return;
+    if (!ctx) return;
     const t = ctx.currentTime + when;
     const osc = ctx.createOscillator();
     osc.type = type;
@@ -126,8 +131,7 @@ export class Audio {
 
   play(name, colorHint = 0) {
     if (this.muted) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
+    if (!this.ensure()) return;
     switch (name) {
       case 'break':
         this.noise(0.16, 0.7, 620 + (colorHint % 520) + Math.random() * 120);
@@ -139,6 +143,10 @@ export class Audio {
         break;
       case 'mine':
         this.noise(0.04, 0.2 + Math.random() * 0.06, 1050 + Math.random() * 500);
+        break;
+      case 'land':
+        this.noise(0.12, 0.45, 240);
+        this.tone(92, 0.12, 0.16, 'sine', 0, 55);
         break;
       case 'crystal':
         this.tone(660, 0.22, 0.2, 'sine');
@@ -157,6 +165,12 @@ export class Audio {
       case 'hurt':
         this.tone(220, 0.35, 0.28, 'sawtooth', 0, 70);
         this.noise(0.3, 0.4, 260);
+        break;
+      case 'respawn':
+        // A soft rising pair says the fall is over and the isles have you again.
+        this.tone(330, 0.16, 0.12, 'sine', 0, 440);
+        this.tone(495, 0.22, 0.09, 'sine', 0.09, 660);
+        this.noise(0.14, 0.14, 900, 'highpass');
         break;
       case 'win':
         [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.5, 0.2, 'sine', i * 0.12));

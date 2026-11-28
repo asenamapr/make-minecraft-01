@@ -88,6 +88,8 @@ export class Renderer {
       flipHorizon: new THREE.Color(SKY_FLIP.horizon),
       dayGround: new THREE.Color(SKY_DAY.ground),
       flipGround: new THREE.Color(SKY_FLIP.ground),
+      dayHemiGround: new THREE.Color(0x5d6a94),
+      flipHemiGround: new THREE.Color(0x7b6fa8),
     };
     this.resize();
     globalThis.addEventListener('resize', () => this.resize());
@@ -538,8 +540,12 @@ export class Renderer {
     this.stars.material.opacity = 0.18 + this.flipMix * 0.5;
     this.banks.rotation.y = Math.sin(this.time * 0.02) * 0.05;
     this.banks.position.y = this.flipMix * 40;
-    this.sun.intensity = 1.25 - this.flipMix * 0.4;
-    this.hemi.intensity = 1.15 - this.flipMix * 0.25;
+    // Turned over, the sun sinks toward the horizon and the fill light rises: the island bellies a
+    // flipped walker builds on stay readable, without the sky going flat and dark.
+    this.sun.intensity = 1.25 - this.flipMix * 0.12;
+    this.sun.position.set(-70, 110 - this.flipMix * 165, -90);
+    this.hemi.intensity = 1.15 + this.flipMix * 0.3;
+    this.hemi.groundColor.lerpColors(palette.dayHemiGround, palette.flipHemiGround, this.flipMix);
 
     if (options.orbit) {
       // The title screen drifts around Home Isle while the world lives behind it.
@@ -557,13 +563,16 @@ export class Renderer {
       this.setHeldBlock(player.block);
     }
 
-    for (const { group, core, crystal } of this.crystalMeshes) {
+    for (const { group, core, sprite, crystal } of this.crystalMeshes) {
       group.visible = !crystal.collected;
       if (crystal.collected) continue;
       const bob = Math.sin(this.time * 1.8 + crystal.bob) * 0.16;
       group.position.y = crystal.y + bob;
       group.rotation.y = this.time * 1.2 + crystal.bob;
       core.rotation.z = this.time * 0.8;
+      // A slow breath on the glow makes a gem easy to spot against a busy underside.
+      const pulse = 1 + Math.sin(this.time * 2.6 + crystal.bob) * 0.08;
+      sprite.scale.set(1.3 * pulse, 1.3 * pulse, 1);
     }
 
     this.portal.visible = true;
@@ -573,7 +582,9 @@ export class Renderer {
     this.gateUniforms.flip.value = this.flipMix;
     this.gateUniforms.fade.value = 0.55 + openness * 0.45;
     this.gateHalo.material.opacity = 0.25 + openness * 0.65 + Math.sin(this.time * 2.2) * 0.05 * openness;
-    this.gateHalo.scale.setScalar(6 + openness * 3);
+    // Grow the halo with the gate while keeping its wide, arch-shaped proportions.
+    const haloScale = 6 + openness * 3;
+    this.gateHalo.scale.set(haloScale, haloScale * 0.46, 1);
 
     this.setHighlight(hit, options.mining ?? 0);
     this.updateParticles(dt, player.flipped ? 1 : -1);

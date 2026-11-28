@@ -1,7 +1,8 @@
-// The screenshot scenes behind ?shot=start|play|flip|end&seed=N. Each one resets the world and sets
-// a real, playable state: platforms are real blocks, the crystals are the game's own gems, the HUD
-// reads from the live player. Nothing is drawn by hand; the renderer paints these frames as it paints
-// any other, and main.js sets window.__shotReady after two frames.
+// The screenshot scenes behind ?shot=start|play|flip|fail|end&seed=N (shots.json adds friendly
+// aliases title/cover/win). Each one resets the world and sets a real, playable state: platforms are
+// real blocks, the crystals are the game's own gems, the HUD reads from the live player. Nothing is
+// drawn by hand; the renderer paints these frames as it paints any other, and main.js sets
+// window.__shotReady after two frames.
 
 import { BLOCK } from './blocks.js';
 import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
@@ -94,8 +95,8 @@ export function stageShot(name, game) {
   }
 
   if (scene === 'play') {
-    // The cover: a walker on a brick lookout above Home Isle, with the paved approach, the Sky Gate,
-    // the climbing bridge to the High Shelf and a hanging build all in one readable frame.
+    // Mid-run on Home Isle: the paved approach, the Sky Gate, the climbing bridge to the High Shelf
+    // and a hanging build all in one readable frame, HUD live.
     clearFoliage(world, -2, 27, -12, 8, 40, 12);
     // Paved approach to the gate, laid two blocks wide.
     for (let z = -6; z <= 21; z += 1) {
@@ -168,12 +169,17 @@ export function stageShot(name, game) {
   }
 
   if (scene === 'flip') {
-    // Gravity turned over: Home Isle seen whole, upside down, from the open sky. A bridge and tower
+    // Gravity turned over: Home Isle seen whole, upside down, from the open sky. Bridges and towers
     // built off its underside reach out toward the flipped walker, gems hanging beneath the cap.
     ribbon(world, [6, 21, -2], [6, 14, 24], BLOCK.CLOUDSTONE, 16);
     ribbon(world, [8, 22, 2], [16, 15, 16], BLOCK.WOOD, 10);
+    ribbon(world, [-9, 19, 4], [-3, 12, 22], BLOCK.BRICK, 12);
     hangingTower(world, 8, 19, 10, 7);
     hangingTower(world, 15, 18, 2, 5);
+    hangingTower(world, -6, 16, 14, 4);
+    // A span the walker is still laying, ending in mid-air with loose blocks waiting beside it.
+    for (let i = 0; i < 4; i += 1) world.set(10 + i, 13 - i, 22 + i, i === 3 ? BLOCK.WOOD : BLOCK.BRICK);
+    world.set(14, 10, 26, BLOCK.SAND);
     // A line of glowing ore under the island: lamps for the wrong way up.
     for (let i = 0; i < 5; i += 1) world.set(3 + i, 23 - (i % 2), -4 + i, BLOCK.CRYSTAL_ORE);
     setCrystal(world, 3, 4.5, 30.5, 46.5);
@@ -199,12 +205,14 @@ export function stageShot(name, game) {
     game.mineProgress = 0;
     game.renderer.time = 60;
     game.renderer.flipMix = 1;
-    game.renderer.gateLabel.visible = false;
+    if (game.renderer.gateLabel) game.renderer.gateLabel.visible = false;
     game.renderer.update(0.016, player, null, player.crystals, {});
     game.renderer.burst(4.5, 30.5, 46.5, 0x79f7ff, 34, 1, 3.6);
     game.renderer.burst(8.5, 18.5, 15.5, 0xa9c4e8, 16, 1, 2.8);
     game.renderer.burst(6.5, 20.5, 8.5, 0xb083d8, 10, 1, 2.2);
     game.renderer.burst(-8.5, 24.5, 30.5, 0x7ff6ff, 14, 1, 2.4);
+    game.renderer.burst(13.5, 11.5, 24.5, 0xb083d8, 12, 1, 2.6);
+    game.renderer.burst(5.5, 17.5, 20.5, 0xa9c4e8, 9, 1, 2.0);
     game.hud.setMode('playing');
     game.hud.update(player, world, game.elapsed);
     return;
@@ -230,10 +238,11 @@ export function stageShot(name, game) {
     setCrystal(world, 4, 18.5, 27.5, 14.5);
     game.mode = 'lost';
     game.elapsed = 318;
+    game.flips = 9;
     game.renderer.time = 75;
     game.renderer.update(0.016, player, null, 7, { frozen: true });
     game.hud.setMode('lost');
-    game.hud.showFail('The void took every heart. The isles keep their gems.', player);
+    game.hud.showFail('The void took every heart. The isles keep their gems.', player, game.flips);
     return;
   }
 
